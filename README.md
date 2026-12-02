@@ -1,0 +1,9 @@
+# pyvora-packs
+
+Language packs for the **Pyvora** app (they are downloaded by the app, on demand, from its *Languages* screen).
+
+* `packs.json` – the list the app reads (written by the workflows here).
+* Releases – the pack files.
+* `Actions → Publish C++ pack → Run workflow` – builds and publishes the C / C++ pack.
+
+الحزم دي بتتنزّل من التطبيق نفسه (شاشة "اللغات") لما المستخدم يختار لغة.
