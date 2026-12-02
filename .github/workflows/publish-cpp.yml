@@ -15,23 +15,23 @@ jobs:
       - name: Build the pack (+ self test)
         run: |
           set -o pipefail
-          mkdir -p "$HOME/logs"
-          python3 build_cxx_toolchain.py --work "$HOME/work" --out "$HOME/out" 2>&1 | tee "$HOME/logs/build.log"
+          mkdir -p "$HOME/cxx-logs"
+          python3 build_cxx_toolchain.py --work "$HOME/cxx-work" --out "$HOME/cxx-out" 2>&1 | tee "$HOME/cxx-logs/build.log"
       - name: Publish the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          ID=$(cat "$HOME/out/pack_id.txt")
+          ID=$(cat "$HOME/cxx-out/pack_id.txt")
           TAG="cpp-$ID"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$HOME/out/cpp-arm64.zip" --clobber
+            gh release upload "$TAG" "$HOME/cxx-out/cpp-arm64.zip" --clobber
           else
-            gh release create "$TAG" "$HOME/out/cpp-arm64.zip" --title "C / C++ pack $ID" --notes "Language pack for the Pyvora app (arm64). The app downloads it from its Languages screen."
+            gh release create "$TAG" "$HOME/cxx-out/cpp-arm64.zip" --title "C / C++ pack $ID" --notes "Language pack for the Pyvora app (arm64). The app downloads it from its Languages screen."
           fi
           echo "TAG=$TAG" >> "$GITHUB_ENV"
       - name: List it in packs.json
         run: |
-          python3 registry.py --registry packs.json --entry "$HOME/out/cpp-entry.json" --repo "$GITHUB_REPOSITORY" --tag "$TAG"
+          python3 registry.py --registry packs.json --entry "$HOME/cxx-out/cpp-entry.json" --repo "$GITHUB_REPOSITORY" --tag "$TAG"
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git add packs.json
@@ -42,10 +42,10 @@ jobs:
         run: |
           {
             echo "### C++ pack"
-            if [ -f "$HOME/out/.complete" ]; then echo "OK"; echo '```'; cat "$HOME/out/cpp-entry.json"; echo '```'; else echo "FAILED - see the log artifact"; fi
+            if [ -f "$HOME/cxx-out/.complete" ]; then echo "OK"; echo '```'; cat "$HOME/cxx-out/cpp-entry.json"; echo '```'; else echo "FAILED - see the log artifact"; fi
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: pack-log
-          path: /home/runner/logs
+          path: /home/runner/cxx-logs
