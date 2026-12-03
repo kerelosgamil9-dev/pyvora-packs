@@ -1,0 +1,35 @@
+name: Audit Python libraries
+# Run by hand: Actions -> "Audit Python libraries" -> Run workflow.
+# Checks a long list of popular Python libraries (and anything you add below): can Pyvora install each one on the phone
+# (Python 3.11, Android arm64)? It follows every dependency and says which ones have no Android build.
+on:
+  workflow_dispatch:
+    inputs:
+      names:
+        description: "More libraries to check (names separated by spaces, optional)"
+        required: false
+        default: ""
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install packaging
+      - name: Check the libraries
+        env:
+          NAMES: ${{ github.event.inputs.names }}
+        run: |
+          mkdir -p "$HOME/audit"
+          python3 audit_libs.py --out "$HOME/audit" --extra "$NAMES" > /dev/null 2> "$HOME/audit/progress.log"
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f "$HOME/audit/libs-report.md" ]; then cat "$HOME/audit/libs-report.md" >> "$GITHUB_STEP_SUMMARY"; else echo "The check failed, see the log artifact." >> "$GITHUB_STEP_SUMMARY"; tail -20 "$HOME/audit/progress.log" >> "$GITHUB_STEP_SUMMARY" || true; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: libs-report
+          path: /home/runner/audit
