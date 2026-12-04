@@ -1,0 +1,36 @@
+name: Audit with real pip
+# Run by hand: Actions -> "Audit with real pip" -> Run workflow.
+# Asks the real pip resolver (same flags as the Pyvora app: Python 3.11, Android arm64, wheels only) about every library of the
+# list, and for the ones that fail it says what the Android repository has instead.
+on:
+  workflow_dispatch:
+    inputs:
+      names:
+        description: "More libraries to check (names separated by spaces, optional)"
+        required: false
+        default: ""
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: python -m pip install --upgrade pip packaging
+      - name: Ask pip about every library
+        env:
+          NAMES: ${{ github.event.inputs.names }}
+        run: |
+          mkdir -p "$HOME/audit2"
+          python audit_pip.py --out "$HOME/audit2" --extra "$NAMES" --jobs 8 > /dev/null 2> "$HOME/audit2/progress.log"
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f "$HOME/audit2/libs-pip-report.md" ]; then cat "$HOME/audit2/libs-pip-report.md" >> "$GITHUB_STEP_SUMMARY"; else echo "The check failed, see the log artifact." >> "$GITHUB_STEP_SUMMARY"; tail -20 "$HOME/audit2/progress.log" >> "$GITHUB_STEP_SUMMARY" || true; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: libs-pip-report
+          path: /home/runner/audit2
+          retention-days: 3
