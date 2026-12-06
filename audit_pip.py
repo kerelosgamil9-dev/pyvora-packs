@@ -21,10 +21,13 @@ PIP = os.environ.get("PIP_CMD", "").split() or [sys.executable, "-m", "pip"]
 CHAQ = A.CHAQUOPY
 
 
+PYV = "3.11"      # set by --py
+
+
 def pip_cmd(name, report):
     c = PIP + ["install", "--dry-run", "--ignore-installed", "--quiet", "--no-input", "--disable-pip-version-check",
-               "--target", tempfile.mkdtemp(prefix="pvt_"), "--only-binary=:all:", "--implementation", "cp", "--python-version", "3.11",
-               "--abi", "cp311", "--extra-index-url", CHAQ, "--report", report]
+               "--target", tempfile.mkdtemp(prefix="pvt_"), "--only-binary=:all:", "--implementation", "cp", "--python-version", PYV,
+               "--abi", "cp" + PYV.replace(".", ""), "--extra-index-url", CHAQ, "--report", report]
     for api in range(16, 25):
         c += ["--platform", "android_%d_arm64_v8a" % api]
     return c + [name]
@@ -83,7 +86,10 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--extra", default="")
     ap.add_argument("--jobs", type=int, default=8)
+    ap.add_argument("--py", default="3.11", help="Python version of the app: 3.10, 3.11, 3.12 ...")
     a = ap.parse_args()
+    global PYV
+    PYV = a.py
     cats = {k: v.split() for k, v in A.WISH.items()}
     if a.extra.strip():
         cats["Your list"] = a.extra.replace(",", " ").split()
@@ -120,7 +126,7 @@ def main():
     cnt = {}
     for r in rows:
         cnt[r["status"]] = cnt.get(r["status"], 0) + 1
-    L = ["# Python libraries on Pyvora: answer of the real pip resolver", "",
+    L = ["# Python %s libraries on Pyvora: answer of the real pip resolver" % PYV, "",
          "✅ %d install · 🟦 %d built in · ❌ %d fail · ⛔ %d impossible on a phone" % (cnt.get("ok", 0), cnt.get("builtin", 0), cnt.get("blocked", 0), cnt.get("impossible", 0)), "",
          "## ❌ Cannot be installed", "", "| Library | What the Android repository has | Why |", "|---|---|---|"]
     for r in rows:
@@ -132,9 +138,9 @@ def main():
     L += ["", "## ✅ Install fine", "", ", ".join("%s %s" % (r["name"], r["version"]) for r in rows if r["status"] == "ok"), "",
           "## ⛔ Not possible on a phone", "", ", ".join(r["name"] for r in rows if r["status"] == "impossible")]
     os.makedirs(a.out, exist_ok=True)
-    open(os.path.join(a.out, "libs-pip-report.md"), "w", encoding="utf-8").write("\n".join(L) + "\n")
-    json.dump({"schema": 1, "python": "3.11", "libs": {canonicalize_name(r["name"]): {k: r.get(k, "") for k in ("status", "version", "why", "chaq")} for r in rows}},
-              open(os.path.join(a.out, "libs-pip.json"), "w"), indent=1, ensure_ascii=False)
+    open(os.path.join(a.out, "libs-pip-report-%s.md" % PYV), "w", encoding="utf-8").write("\n".join(L) + "\n")
+    json.dump({"schema": 1, "python": PYV, "libs": {canonicalize_name(r["name"]): {k: r.get(k, "") for k in ("status", "version", "why", "chaq")} for r in rows}},
+              open(os.path.join(a.out, "libs-pip-%s.json" % PYV), "w"), indent=1, ensure_ascii=False)
     print("\n".join(L))
 
 
