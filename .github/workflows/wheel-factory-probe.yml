@@ -1,0 +1,42 @@
+name: Wheel factory probe
+# Run by hand: Actions -> "Wheel factory probe" -> Run workflow.
+# Looks at Chaquopy's open-source wheel builder (the tool that built the Android repository) and tries to build ONE small
+# package for Python 3.10 / Android arm64. It changes nothing: it only collects information (logs) so we know how to build the
+# libraries that are still missing (orjson, msgpack, pymongo, watchdog ...).
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.10" }
+      - name: Get Chaquopy and look around
+        run: |
+          mkdir -p "$HOME/logs"
+          git clone --depth 1 https://github.com/chaquo/chaquopy.git "$HOME/chaquopy"
+          cd "$HOME/chaquopy"
+          git log -1 --format='%H %cd' | tee "$HOME/logs/commit.txt"
+          { echo "== server/pypi"; ls -la server/pypi; echo; echo "== recipes: $(ls server/pypi/packages | wc -l)"; ls server/pypi/packages; } > "$HOME/logs/layout.txt" 2>&1 || true
+          sed -n '1,220p' server/pypi/README.md > "$HOME/logs/README-head.txt" 2>&1 || true
+          for p in msgpack orjson pymongo watchdog numexpr bottleneck pydantic-core markupsafe; do if [ -d "server/pypi/packages/$p" ]; then echo "recipe exists: $p"; else echo "no recipe: $p"; fi; done | tee "$HOME/logs/wanted.txt"
+          echo "ANDROID_HOME=$ANDROID_HOME NDK=$ANDROID_NDK_HOME"; ls "$ANDROID_HOME/ndk" 2>/dev/null | tee "$HOME/logs/ndk.txt"
+      - name: Try to build one package (markupsafe, Python 3.10, arm64)
+        continue-on-error: true
+        run: |
+          cd "$HOME/chaquopy/server/pypi"
+          if [ -f requirements.txt ]; then python -m pip install -r requirements.txt > "$HOME/logs/requirements.log" 2>&1 || tail -20 "$HOME/logs/requirements.log"; fi
+          ./build-wheel.py --help > "$HOME/logs/help.txt" 2>&1 || true
+          ./build-wheel.py --python 3.10 --abi arm64-v8a markupsafe 2>&1 | tee "$HOME/logs/build-markupsafe.log"
+          { echo "== result"; ls -la dist 2>/dev/null; find . -name "*.whl" | head; } | tee "$HOME/logs/result.txt"
+      - name: Summary
+        if: always()
+        run: |
+          { echo "### Wheel factory probe"; echo '```'; cat "$HOME/logs/wanted.txt" 2>/dev/null; echo; cat "$HOME/logs/result.txt" 2>/dev/null; echo; tail -25 "$HOME/logs/build-markupsafe.log" 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factory-probe
+          path: /home/runner/logs
+          retention-days: 3
