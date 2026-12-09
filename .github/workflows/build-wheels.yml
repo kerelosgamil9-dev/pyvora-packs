@@ -1,0 +1,310 @@
+name: Build Android wheels
+# Run by hand: Actions -> "Build Android wheels" -> Run workflow.
+# The real wheel factory. Give it library names (space separated, "name" or "name==version") and it builds each one as an
+# Android wheel for Python 3.10 (the Pyvora app's Python), checks the result, uploads the wheels to the release
+# "wheels-py310" and lists them in wheels.json (the app will read that file).
+# One job per library: if one library fails the others still build. Open a job's summary to see why.
+on:
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: "Libraries to build (names separated by spaces; optional ==version). Example: msgpack pymongo"
+        required: true
+        default: "msgpack"
+      abi:
+        description: "Phone CPU (arm64-v8a = almost every phone today)"
+        type: choice
+        options: [arm64-v8a, armeabi-v7a]
+        default: arm64-v8a
+permissions:
+  contents: write
+jobs:
+  plan:
+    runs-on: ubuntu-22.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: Turn the list into one job per library
+        id: plan
+        env:
+          PKGS: ${{ inputs.packages }}
+        run: |
+          python3 - <<'PYEOF'
+          import json, os, re
+          items, seen = [], set()
+          for tok in re.split(r"[\s,]+", os.environ["PKGS"].strip()):
+              if not tok:
+                  continue
+              m = re.fullmatch(r"([A-Za-z0-9][A-Za-z0-9._-]*)(==[A-Za-z0-9.!+_-]+)?", tok)
+              if not m:
+                  raise SystemExit("bad library name: %r" % tok)
+              ident = re.sub(r"[-_.]+", "-", m.group(1)).lower()
+              if ident in seen:
+                  continue
+              seen.add(ident)
+              items.append({"spec": tok, "id": ident})
+          if not items:
+              raise SystemExit("no libraries given")
+          if len(items) > 30:
+              raise SystemExit("max 30 libraries per run")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write("matrix=" + json.dumps({"include": items}) + "\n")
+          print(items)
+          PYEOF
+
+  build:
+    needs: plan
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      SPEC: ${{ matrix.spec }}
+      ID: ${{ matrix.id }}
+      ABI: ${{ inputs.abi }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          # the LAST one becomes `python` (the builder needs >= 3.11); python3.10 is the TARGET and must also be on the PATH
+          python-version: |
+            3.10
+            3.12
+      - name: Tools the builder calls
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq patchelf patch
+          python -m pip install -q packaging
+      - name: Get Chaquopy's builder
+        run: |
+          mkdir -p "$HOME/logs" "$HOME/out"
+          git clone --depth 1 https://github.com/chaquo/chaquopy.git "$HOME/chaquopy"
+          cd "$HOME/chaquopy/server/pypi"
+          git log -1 --format='%H %cd' | tee "$HOME/logs/commit.txt"
+          python -m pip install -r requirements.txt 2>&1 | tail -3
+      - name: Download Chaquopy's prebuilt Python 3.10 target
+        run: |
+          set -euo pipefail
+          cd "$HOME/chaquopy"
+          PY=3.10
+          INDEX=https://chaquo.com/maven-central/com/chaquo/python/target/
+          python3 - "$PY" "$INDEX" > "$HOME/logs/target-candidates.txt" <<'PYEOF'
+          import re, subprocess, sys, urllib.request
+          py, index = sys.argv[1], sys.argv[2]
+          found = set()
+          try:
+              req = urllib.request.Request(index, headers={"User-Agent": "Mozilla/5.0"})
+              html = urllib.request.urlopen(req, timeout=60).read().decode("utf-8", "replace")
+              found |= set(re.findall(r'href="(?:[^"]*/)?(%s\.\d+(?:[a-z]+\d+)?-\d+)/?"' % re.escape(py), html))
+          except Exception as e:
+              print("index not readable:", e, file=sys.stderr)
+          out = subprocess.run(["python3", "target/list-versions.py", "--build"], capture_output=True, text=True).stdout.split()
+          found |= {v for v in out if v.startswith(py + ".")}
+          def key(v):
+              a, b, micro, pre, n, build = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:([a-z]+)(\d+))?-(\d+)", v).groups()
+              return (int(micro), {"a": 0, "b": 1, "rc": 2, None: 3}[pre], int(n or 0), int(build))
+          for v in sorted(found, key=key, reverse=True):
+              print(v)
+          PYEOF
+          ok=""
+          while read -r v; do
+            [ -n "$v" ] || continue
+            echo "== trying target $v"
+            d="maven/com/chaquo/python/target/$v"
+            if target/download-target.sh "$d" && ls "$d"/target-*-"$ABI".zip >/dev/null 2>&1; then ok="$v"; break; fi
+            rm -rf "$d"
+          done < "$HOME/logs/target-candidates.txt"
+          [ -n "$ok" ] || { echo "::error::could not download any Python $PY target from chaquo.com"; exit 1; }
+          echo "$ok" | tee "$HOME/logs/target-version.txt"
+      - name: Patch build-wheel.py (libpython.so link collision in newer targets)
+        run: |
+          cd "$HOME/chaquopy/server/pypi"
+          sed -i 's|run(f"ln -s {filename} {reqs_lib_dir}/{link_filename}")|run(f"ln -sf {filename} {reqs_lib_dir}/{link_filename}")|' build-wheel.py
+          grep -n 'ln -sf {filename}' build-wheel.py || { echo "::error::patch did not apply, build-wheel.py changed upstream"; exit 1; }
+      - name: Make the recipe
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/make_recipe.py" <<'PYEOF'
+          # Picks the newest version of the library that has a source package and accepts Python 3.10, and writes meta.yaml.
+          import json, re, sys, urllib.request
+          from pathlib import Path
+          from packaging.specifiers import InvalidSpecifier, SpecifierSet
+          from packaging.version import InvalidVersion, Version
+          spec, out = sys.argv[1], Path(sys.argv[2])
+          name, _, pin = spec.partition("==")
+          req = urllib.request.Request("https://pypi.org/pypi/%s/json" % name, headers={"User-Agent": "pyvora-wheel-factory"})
+          data = json.load(urllib.request.urlopen(req, timeout=60))
+          def usable(files):
+              for f in files:
+                  if f.get("packagetype") == "sdist" and not f.get("yanked"):
+                      try:
+                          if "3.10.0" in SpecifierSet(f.get("requires_python") or ""):
+                              return True
+                      except InvalidSpecifier:
+                          return True
+              return False
+          cands = []
+          for v, files in data["releases"].items():
+              try:
+                  pv = Version(v)
+              except InvalidVersion:
+                  continue
+              if pin and v != pin and pv != Version(pin):
+                  continue
+              if not pin and pv.is_prerelease:
+                  continue
+              if usable(files):
+                  cands.append((pv, v))
+          if not cands:
+              raise SystemExit("%s: no source package for Python 3.10 on PyPI%s (a library that only publishes wheels cannot be rebuilt here)"
+                               % (name, " for version " + pin if pin else ""))
+          version = max(cands)[1]
+          out.mkdir(parents=True, exist_ok=True)
+          (out / "meta.yaml").write_text('package:\n  name: %s\n  version: "%s"\n' % (data["info"]["name"], version))
+          print("recipe:", data["info"]["name"], version)
+          PYEOF
+          cd "$HOME/chaquopy/server/pypi"
+          if [ -d "packages/$ID" ]; then
+            echo "Chaquopy already has a recipe for $ID: using it"; echo "$ID" > "$HOME/logs/recipe.txt"
+          else
+            python "$RUNNER_TEMP/make_recipe.py" "$SPEC" "$HOME/recipes/$ID" | tee "$HOME/logs/recipe-info.txt"
+            echo "$HOME/recipes/$ID" > "$HOME/logs/recipe.txt"
+          fi
+      - name: Build
+        run: |
+          set -o pipefail
+          cd "$HOME/chaquopy/server/pypi"
+          ./build-wheel.py --python 3.10 --abi "$ABI" "$(cat "$HOME/logs/recipe.txt")" 2>&1 | tee "$HOME/logs/build.log" | tail -n 40
+          test -n "$(find dist -name '*.whl')" || { echo "::error::build finished but no .whl was produced"; exit 1; }
+          cp $(find dist -name '*.whl') "$HOME/out/"
+          ls -la "$HOME/out"
+      - name: Check the wheel (CPU type of every native file, platform tag)
+        run: |
+          cat > "$RUNNER_TEMP/check_wheel.py" <<'PYEOF'
+          import os, struct, subprocess, sys, tempfile, zipfile
+          abi, folder = sys.argv[1], sys.argv[2]
+          EM = {"arm64-v8a": 183, "armeabi-v7a": 40, "x86_64": 62, "x86": 3}     # ELF e_machine
+          ok_all = True
+          for f in sorted(os.listdir(folder)):
+              if not f.endswith(".whl"):
+                  continue
+              z = zipfile.ZipFile(os.path.join(folder, f))
+              ok = f[:-4].split("-")[-1] == "android_24_" + abi.replace("-", "_")
+              if not ok:
+                  print("  wrong platform tag in", f)
+              sos = [n for n in z.namelist() if n.endswith(".so") or ".so." in n]
+              for n in sos:
+                  head = z.read(n)[:20]
+                  machine = struct.unpack("<H", head[18:20])[0] if len(head) == 20 else -1
+                  if head[:4] != b"\x7fELF" or machine != EM[abi]:
+                      print("  NOT a %s binary:" % abi, n, machine)
+                      ok = False
+                      continue
+                  with tempfile.TemporaryDirectory() as t:
+                      z.extract(n, t)
+                      out = subprocess.run(["readelf", "-d", os.path.join(t, n)], capture_output=True, text=True).stdout
+                  needed = [l.split("[")[1].rstrip("]") for l in out.splitlines() if "(NEEDED)" in l]
+                  print("  %s needs: %s" % (n, ", ".join(needed)))
+              print(("OK   " if ok else "FAIL ") + f + "  (%d native files)" % len(sos))
+              if not sos:
+                  print("  note: no native code inside (pure Python wheel)")
+              ok_all &= ok
+          sys.exit(0 if ok_all else 1)
+          PYEOF
+          python "$RUNNER_TEMP/check_wheel.py" "$ABI" "$HOME/out" | tee "$HOME/logs/check.txt"
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### $SPEC - $ABI - ${{ job.status }}"
+            echo '```'
+            cat "$HOME/logs/recipe-info.txt" 2>/dev/null || true
+            cat "$HOME/logs/check.txt" 2>/dev/null || true
+            echo '--- end of the build log ---'
+            tail -n 25 "$HOME/logs/build.log" 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: wheel-${{ matrix.id }}
+          path: /home/runner/out/*.whl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: log-${{ matrix.id }}
+          path: /home/runner/logs
+          retention-days: 3
+
+  publish:
+    needs: [plan, build]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-22.04
+    concurrency:
+      group: wheels-json
+      cancel-in-progress: false
+    env:
+      TAG: wheels-py310
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: wheel-*
+          path: wheels
+          merge-multiple: true
+      - name: Anything to publish?
+        id: any
+        run: |
+          if ls wheels/*.whl >/dev/null 2>&1; then echo "any=true" >> "$GITHUB_OUTPUT"; ls -la wheels
+          else echo "any=false" >> "$GITHUB_OUTPUT"; echo "No wheel was built - nothing to publish (see the build jobs)." >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Upload the wheels to the release
+        if: steps.any.outputs.any == 'true'
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "Android wheels (Python 3.10)" --notes "Python libraries built for Android (Python 3.10, Chaquopy-compatible) for the Pyvora app. The list is wheels.json."
+          fi
+          gh release upload "$TAG" wheels/*.whl --clobber
+      - name: List them in wheels.json
+        if: steps.any.outputs.any == 'true'
+        run: |
+          python3 -m pip install -q packaging
+          cat > "$RUNNER_TEMP/wheels_registry.py" <<'PYEOF'
+          # Adds (or replaces) the wheels of this run in wheels.json - the list the Pyvora app reads.
+          import hashlib, json, os, sys
+          from packaging.utils import canonicalize_name, parse_wheel_filename
+          registry, folder, repo, tag = sys.argv[1:5]
+          reg = {"schema": 1, "python": "3.10", "wheels": []}
+          if os.path.isfile(registry):
+              with open(registry, encoding="utf-8") as f:
+                  reg = json.load(f)
+          new = []
+          for fn in sorted(os.listdir(folder)):
+              if not fn.endswith(".whl"):
+                  continue
+              name, version, build, tags = parse_wheel_filename(fn)
+              t = sorted(tags, key=str)[0]
+              path = os.path.join(folder, fn)
+              with open(path, "rb") as f:
+                  digest = hashlib.sha256(f.read()).hexdigest()
+              new.append({"name": canonicalize_name(name), "version": str(version), "python": t.interpreter, "platform": t.platform,
+                          "file": fn, "size": os.path.getsize(path), "sha256": digest,
+                          "url": "https://github.com/%s/releases/download/%s/%s" % (repo, tag, fn)})
+          keep = [w for w in reg.get("wheels", []) if w["file"] not in {n["file"] for n in new}]
+          reg["schema"], reg["python"] = 1, "3.10"
+          reg["wheels"] = sorted(keep + new, key=lambda w: (w["name"], w["platform"], w["version"]))
+          with open(registry, "w", encoding="utf-8") as f:
+              json.dump(reg, f, indent=1, ensure_ascii=False)
+              f.write("\n")
+          print("wheels.json now lists %d wheels:" % len(reg["wheels"]))
+          for w in reg["wheels"]:
+              print("  ", w["file"])
+          PYEOF
+          python3 "$RUNNER_TEMP/wheels_registry.py" wheels.json wheels "$GITHUB_REPOSITORY" "$TAG" | tee -a "$GITHUB_STEP_SUMMARY"
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add wheels.json
+          git diff --cached --quiet || git commit -m "wheels: $(ls wheels | tr '\n' ' ')"
+          git pull --rebase -q origin "${GITHUB_REF_NAME}" || true
+          git push
