@@ -2,6 +2,12 @@ name: Wheel factory probe
 # Run by hand: Actions -> "Wheel factory probe" -> Run workflow.
 # Looks at Chaquopy's open-source wheel builder and tries to build ONE small package (markupsafe) for Python 3.10 / Android arm64.
 # It changes nothing: it only collects information (logs + the builder's documentation and example recipes).
+#
+# v2 - fixes for the first run (which was green but built nothing):
+#   1. maven/com/chaquo/python/target did not exist  -> download Chaquopy's prebuilt "target" (Python 3.10 for Android) first
+#   2. build-wheel.py runs `python3.10 -m venv`       -> Python 3.10 must be on the PATH (3.12 stays the default for the tool itself)
+#   3. build-wheel.py calls `patchelf`                 -> installed
+#   4. the build step no longer hides its failure      -> the run is red if no .whl was produced (green now really means "it worked")
 on: workflow_dispatch
 jobs:
   probe:
@@ -10,7 +16,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }      # the builder itself needs Python >= 3.11 (the app's Python 3.10 is the TARGET)
+        with:
+          # the LAST one becomes `python` (the builder itself needs >= 3.11); python3.10 is the TARGET and must also be on the PATH
+          python-version: |
+            3.10
+            3.12
+      - name: Tools the builder calls
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq patchelf patch
+          python --version; python3.10 --version; patchelf --version
       - name: Get Chaquopy and collect its documentation + example recipes
         run: |
           mkdir -p "$HOME/logs/recipes"
@@ -29,17 +44,56 @@ jobs:
         run: |
           cd "$HOME/chaquopy/server/pypi"
           python -m pip install -r requirements.txt 2>&1 | tail -30 | tee "$HOME/logs/requirements.log"
-      - name: Try to build one package (markupsafe, Python 3.10, arm64)
-        continue-on-error: true
+      - name: Download Chaquopy's prebuilt Python 3.10 target (this is what was missing)
         run: |
+          set -euo pipefail
+          cd "$HOME/chaquopy"
+          PY=3.10
+          INDEX=https://chaquo.com/maven-central/com/chaquo/python/target/
+          # candidates, newest first: what chaquo.com publishes + the version this repo commit is on (fallback)
+          python3 - "$PY" "$INDEX" > "$HOME/logs/target-candidates.txt" <<'EOF'
+          import re, subprocess, sys, urllib.request
+          py, index = sys.argv[1], sys.argv[2]
+          found = set()
+          try:
+              req = urllib.request.Request(index, headers={"User-Agent": "Mozilla/5.0"})
+              html = urllib.request.urlopen(req, timeout=60).read().decode("utf-8", "replace")
+              found |= set(re.findall(r'href="(?:[^"]*/)?(%s\.\d+(?:[a-z]+\d+)?-\d+)/?"' % re.escape(py), html))
+          except Exception as e:
+              print("index not readable:", e, file=sys.stderr)
+          out = subprocess.run(["python3", "target/list-versions.py", "--build"], capture_output=True, text=True).stdout.split()
+          found |= {v for v in out if v.startswith(py + ".")}
+          def key(v):
+              a, b, micro, pre, n, build = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:([a-z]+)(\d+))?-(\d+)", v).groups()
+              return (int(micro), {"a": 0, "b": 1, "rc": 2, None: 3}[pre], int(n or 0), int(build))
+          for v in sorted(found, key=key, reverse=True):
+              print(v)
+          EOF
+          echo "candidates:"; cat "$HOME/logs/target-candidates.txt"
+          ok=""
+          while read -r v; do
+            [ -n "$v" ] || continue
+            echo "== trying target $v"
+            d="maven/com/chaquo/python/target/$v"
+            if target/download-target.sh "$d" && ls "$d"/target-*-arm64-v8a.zip >/dev/null 2>&1; then ok="$v"; break; fi
+            rm -rf "$d"
+          done < "$HOME/logs/target-candidates.txt"
+          [ -n "$ok" ] || { echo "::error::could not download any Python $PY target from chaquo.com"; exit 1; }
+          echo "$ok" | tee "$HOME/logs/target-version.txt"
+          ls -la "maven/com/chaquo/python/target/$ok" | tee "$HOME/logs/target-files.txt"
+      - name: Try to build one package (markupsafe, Python 3.10, arm64)
+        run: |
+          set -o pipefail
           cd "$HOME/chaquopy/server/pypi"
           ./build-wheel.py --help > "$HOME/logs/help.txt" 2>&1 || true
           ./build-wheel.py --python 3.10 --abi arm64-v8a markupsafe 2>&1 | tail -150 | tee "$HOME/logs/build-markupsafe.log"
-          { echo "== result"; find . -name "*.whl" | head; ls -la dist 2>/dev/null; } | tee "$HOME/logs/result.txt"
+          { echo "== result"; find dist -name "*.whl" -exec ls -la {} \; ; } | tee "$HOME/logs/result.txt"
+          test -n "$(find dist -name '*.whl')" || { echo "::error::build finished but no .whl was produced"; exit 1; }
+          mkdir -p "$HOME/logs/wheels" && cp $(find dist -name '*.whl') "$HOME/logs/wheels/"
       - name: Summary
         if: always()
         run: |
-          { echo "### Wheel factory probe"; echo '```'; cat "$HOME/logs/ndk.txt"; echo; cat "$HOME/logs/result.txt" 2>/dev/null; echo; tail -30 "$HOME/logs/build-markupsafe.log" 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### Wheel factory probe"; echo '```'; cat "$HOME/logs/ndk.txt"; echo; echo "target: $(cat "$HOME/logs/target-version.txt" 2>/dev/null || echo NOT DOWNLOADED)"; echo; cat "$HOME/logs/result.txt" 2>/dev/null; echo; tail -30 "$HOME/logs/build-markupsafe.log" 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
