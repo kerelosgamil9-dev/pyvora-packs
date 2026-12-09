@@ -8,6 +8,7 @@ name: Wheel factory probe
 #   2. build-wheel.py runs `python3.10 -m venv`       -> Python 3.10 must be on the PATH (3.12 stays the default for the tool itself)
 #   3. build-wheel.py calls `patchelf`                 -> installed
 #   4. the build step no longer hides its failure      -> the run is red if no .whl was produced (green now really means "it worked")
+# v3 - 5. target 3.10.22-0 has libpython3.10.so AND libpython3.so -> build-wheel.py's `ln -s` collided; patched to `ln -sf`
 on: workflow_dispatch
 jobs:
   probe:
@@ -81,6 +82,13 @@ jobs:
           [ -n "$ok" ] || { echo "::error::could not download any Python $PY target from chaquo.com"; exit 1; }
           echo "$ok" | tee "$HOME/logs/target-version.txt"
           ls -la "maven/com/chaquo/python/target/$ok" | tee "$HOME/logs/target-files.txt"
+      - name: Patch build-wheel.py (libpython.so link collision in newer targets)
+        run: |
+          # target 3.10.22-0 ships both libpython3.10.so and libpython3.so; build-wheel.py links BOTH to libpython.so
+          # and the second `ln -s` dies with "File exists". `-sf` makes it harmless (the build links -lpython3.10 directly).
+          cd "$HOME/chaquopy/server/pypi"
+          sed -i 's|run(f"ln -s {filename} {reqs_lib_dir}/{link_filename}")|run(f"ln -sf {filename} {reqs_lib_dir}/{link_filename}")|' build-wheel.py
+          grep -n 'ln -sf {filename}' build-wheel.py || { echo "::error::patch did not apply, build-wheel.py changed upstream"; exit 1; }
       - name: Try to build one package (markupsafe, Python 3.10, arm64)
         run: |
           set -o pipefail
