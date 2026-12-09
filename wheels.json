@@ -1,0 +1,16 @@
+{
+ "schema": 1,
+ "python": "3.10",
+ "wheels": [
+  {
+   "name": "msgpack",
+   "version": "1.2.4",
+   "python": "cp310",
+   "platform": "android_24_arm64_v8a",
+   "file": "msgpack-1.2.4-0-cp310-cp310-android_24_arm64_v8a.whl",
+   "size": 95419,
+   "sha256": "a8e84b894ca28ad257bc76b2a96a7b6ea94334ac0dd01e5e1b5aa6f4640025bb",
+   "url": "https://github.com/kerelosgamil9-dev/pyvora-packs/releases/download/wheels-py310/msgpack-1.2.4-0-cp310-cp310-android_24_arm64_v8a.whl"
+  }
+ ]
+}
