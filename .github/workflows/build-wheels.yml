@@ -167,8 +167,10 @@ jobs:
           if [ -d "packages/$ID" ]; then
             echo "Chaquopy already has a recipe for $ID: using it"; echo "$ID" > "$HOME/logs/recipe.txt"
           else
-            python "$RUNNER_TEMP/make_recipe.py" "$SPEC" "$HOME/recipes/$ID" | tee "$HOME/logs/recipe-info.txt"
-            echo "$HOME/recipes/$ID" > "$HOME/logs/recipe.txt"
+            # The recipe MUST live inside Chaquopy's own packages/ folder: compiler-wrapper.py throws away every -I / -L
+            # that is outside the Chaquopy checkout, which broke msgpack ("msgpack/sysdep.h file not found").
+            python "$RUNNER_TEMP/make_recipe.py" "$SPEC" "$HOME/chaquopy/server/pypi/packages/$ID" | tee "$HOME/logs/recipe-info.txt"
+            echo "$ID" > "$HOME/logs/recipe.txt"
           fi
       - name: Build
         run: |
