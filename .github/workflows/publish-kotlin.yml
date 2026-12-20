@@ -1,0 +1,56 @@
+name: Publish Kotlin pack
+# Run by hand: Actions -> "Publish Kotlin pack" -> Run workflow.
+# Builds the Kotlin language pack (real kotlinc + OpenJDK for Android arm64 + the pvjava launcher), self-tests the compiler jars
+# and the app's command lines with real Kotlin programs, uploads it as a release and lists it in packs.json.
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  kotlin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - name: Build the pack (+ self test)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          mkdir -p "$HOME/kt-logs"
+          python3 build_kotlin_pack.py --work "$HOME/kt-work" --out "$HOME/kt-out" 2>&1 | tee "$HOME/kt-logs/build.log"
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ID=$(cat "$HOME/kt-out/pack_id.txt")
+          TAG="kotlin-$ID"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$HOME/kt-out/kotlin-arm64.zip" --clobber
+          else
+            gh release create "$TAG" "$HOME/kt-out/kotlin-arm64.zip" --title "Kotlin pack $ID" --notes "Language pack for the Pyvora app (arm64). The app downloads it from its Languages screen."
+          fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+      - name: List it in packs.json
+        run: |
+          python3 registry.py --registry packs.json --entry "$HOME/kt-out/kotlin-entry.json" --repo "$GITHUB_REPOSITORY" --tag "$TAG"
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add packs.json
+          git diff --cached --quiet || git commit -m "Kotlin pack $TAG"
+          git pull --rebase
+          git push
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Kotlin pack"
+            if [ -f "$HOME/kt-out/.complete" ]; then echo "OK"; echo '```'; cat "$HOME/kt-out/kotlin-entry.json"; echo '```'; else echo "FAILED - see the log artifact"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kotlin-pack-log
+          path: /home/runner/kt-logs
