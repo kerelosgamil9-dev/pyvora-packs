@@ -12,7 +12,6 @@
  */
 #include <dlfcn.h>
 #include <jni.h>
-#include <malloc.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -107,7 +106,10 @@ done:
 
 int main(int argc, char **argv) {
 #ifdef __ANDROID__
-    mallopt(M_BIONIC_SET_HEAP_TAGGING_LEVEL, 0);   /* 0 = M_HEAP_TAGGING_LEVEL_NONE */
+    {   /* mallopt() is not declared for the old API level this is built for, so it is looked up by name */
+        int (*mallopt_fn)(int, int) = (int (*)(int, int))dlsym(RTLD_DEFAULT, "mallopt");
+        if (mallopt_fn) mallopt_fn(M_BIONIC_SET_HEAP_TAGGING_LEVEL, 0);   /* 0 = M_HEAP_TAGGING_LEVEL_NONE */
+    }
 #endif
     if (argc < 4) {
         fprintf(stderr, "usage: pvjava <jre-home> [-J<jvm option>]... -cp <classpath> <main.Class> [args...]\n");
