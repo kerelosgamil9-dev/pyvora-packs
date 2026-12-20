@@ -401,7 +401,8 @@ def main():
     shutil.copyfile(build_pvjava(a.ndk, here, os.path.join(a.work, "pvjava_out")), os.path.join(stage, "bin", "pvjava"))
 
     jdk_ver = idx[jdk_pkg].get("Version", "?")
-    ident = hashlib.sha256(json.dumps([kver, jdk_ver, sorted((n, os.path.getsize(p)) for n, p in bundle.items())]).encode()).hexdigest()[:12]
+    src_hash = hashlib.sha256(b"".join(open(os.path.join(here, n), "rb").read() for n in ("pvjava.c", "PvRun.java"))).hexdigest()
+    ident = hashlib.sha256(json.dumps([kver, jdk_ver, src_hash, sorted((n, os.path.getsize(p)) for n, p in bundle.items())]).encode()).hexdigest()[:12]
     manifest = {
         "id": ident, "format": 1, "pack": "kotlin", "kotlin_version": kver, "jdk_package": jdk_pkg + " " + jdk_ver,
         "launcher": "bin/pvjava", "exec": ["bin/pvjava"],

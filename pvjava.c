@@ -12,6 +12,7 @@
  */
 #include <dlfcn.h>
 #include <jni.h>
+#include <malloc.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -94,7 +95,20 @@ done:
     return NULL;
 }
 
+#ifdef __ANDROID__
+/* Android turns on "heap tagging" (the top byte of every malloc pointer is a tag) for new programs. The JVM keeps pointers in
+ * ways that lose that byte, and bionic then prints "Pointer tag for 0x... was truncated" and the JVM dies. The manifest switch
+ * (allowNativeHeapPointerTagging) only reaches the app's own process, not a program the app starts, so the program turns the
+ * tagging off itself, before anything else runs. */
+#ifndef M_BIONIC_SET_HEAP_TAGGING_LEVEL
+#define M_BIONIC_SET_HEAP_TAGGING_LEVEL (-204)
+#endif
+#endif
+
 int main(int argc, char **argv) {
+#ifdef __ANDROID__
+    mallopt(M_BIONIC_SET_HEAP_TAGGING_LEVEL, 0);   /* 0 = M_HEAP_TAGGING_LEVEL_NONE */
+#endif
     if (argc < 4) {
         fprintf(stderr, "usage: pvjava <jre-home> [-J<jvm option>]... -cp <classpath> <main.Class> [args...]\n");
         return 2;
