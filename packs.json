@@ -17,13 +17,13 @@
    "id": "kotlin",
    "name": "Kotlin",
    "desc": "Real Kotlin compiler (kotlinc 2.5.0) + OpenJDK on your phone. Coroutines included.",
-   "version": "2.5.0-0a44ce959905",
+   "version": "2.5.0-f98093b03d72",
    "format": 1,
    "abi": "arm64-v8a",
-   "size": 118164925,
-   "sha256": "725fe2032fc6328ab1dc32715fdf7c48071cf7c4496cc942c35e2a557e17504d",
+   "size": 118164956,
+   "sha256": "ca2d6bafc03aedc1bc99644340b2966426e470ff282f434ff88ebe0dc65ba909",
    "install_mb": 228,
-   "url": "https://github.com/kerelosgamil9-dev/pyvora-packs/releases/download/kotlin-0a44ce959905/kotlin-arm64.zip"
+   "url": "https://github.com/kerelosgamil9-dev/pyvora-packs/releases/download/kotlin-f98093b03d72/kotlin-arm64.zip"
   }
  ]
 }
