@@ -12,6 +12,18 @@
    "sha256": "be24feabc7aa7cada1dfa6a464c45c58a6199e554a194106757d05a47974f304",
    "install_mb": 292,
    "url": "https://github.com/kerelosgamil9-dev/pyvora-packs/releases/download/cpp-ea53100ca3ab/cpp-arm64.zip"
+  },
+  {
+   "id": "kotlin",
+   "name": "Kotlin",
+   "desc": "Real Kotlin compiler (kotlinc 2.5.0) + OpenJDK on your phone. Coroutines included.",
+   "version": "2.5.0-0a44ce959905",
+   "format": 1,
+   "abi": "arm64-v8a",
+   "size": 118164925,
+   "sha256": "725fe2032fc6328ab1dc32715fdf7c48071cf7c4496cc942c35e2a557e17504d",
+   "install_mb": 228,
+   "url": "https://github.com/kerelosgamil9-dev/pyvora-packs/releases/download/kotlin-0a44ce959905/kotlin-arm64.zip"
   }
  ]
 }
