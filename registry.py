@@ -21,10 +21,13 @@ def main():
         with open(a.registry, encoding="utf-8") as f:
             reg = json.load(f)
     with open(a.entry, encoding="utf-8") as f:
-        e = json.load(f)
-    e["url"] = "https://github.com/%s/releases/download/%s/%s" % (a.repo, a.tag, e.pop("file"))
+        data = json.load(f)
+    new = data if isinstance(data, list) else [data]          # a builder may write one entry or a list of them
+    for e in new:
+        e["url"] = "https://github.com/%s/releases/download/%s/%s" % (a.repo, a.tag, e.pop("file"))
+    ids = {e["id"] for e in new}
     reg["schema"] = 1
-    reg["packs"] = sorted([p for p in reg.get("packs", []) if p.get("id") != e["id"]] + [e], key=lambda p: p["id"])
+    reg["packs"] = sorted([p for p in reg.get("packs", []) if p.get("id") not in ids] + new, key=lambda p: p["id"])
     with open(a.registry, "w", encoding="utf-8") as f:
         json.dump(reg, f, indent=1, ensure_ascii=False)
         f.write("\n")
