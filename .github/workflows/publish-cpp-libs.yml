@@ -1,0 +1,72 @@
+name: Publish C++ libraries
+# Run by hand: Actions -> "Publish C++ libraries" -> Run workflow.
+# Builds one small pack per library of cxx_libs.json (headers only), uploads them to ONE release and lists them in packs.json.
+# First run (or after adding a library / changing a version): tick "pin_hashes" - the sha256 of each source tarball is then
+# written into cxx_libs.json and committed. Later runs verify against those pinned hashes.
+on:
+  workflow_dispatch:
+    inputs:
+      pin_hashes:
+        description: "Pin missing sha256 values into cxx_libs.json (first run / new version)"
+        type: boolean
+        default: false
+      only:
+        description: "Build only these libraries (space separated, empty = all)"
+        required: false
+        default: ""
+permissions:
+  contents: write
+jobs:
+  libs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: Build the packs
+        env:
+          PIN: ${{ inputs.pin_hashes }}
+          ONLY: ${{ inputs.only }}
+        run: |
+          set -o pipefail
+          mkdir -p "$HOME/libs-logs"
+          ARGS=""
+          if [ "$PIN" = "true" ]; then ARGS="$ARGS --update-hashes"; fi
+          if [ -n "$ONLY" ]; then ARGS="$ARGS --only $ONLY"; fi
+          python3 build_cxx_libs.py --work "$HOME/libs-work" --out "$HOME/libs-out" $ARGS 2>&1 | tee "$HOME/libs-logs/build.log"
+      - name: Self test (compile every library with the host compiler)
+        run: |
+          sudo apt-get install -y --no-install-recommends clang >/dev/null
+          python3 test_cxx_libs.py --packs "$HOME/libs-out"
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ID=$(cat "$HOME/libs-out/pack_id.txt")
+          TAG="cpplibs-$ID"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$HOME"/libs-out/cpplib-*.zip --clobber
+          else
+            gh release create "$TAG" "$HOME"/libs-out/cpplib-*.zip --title "C++ libraries $ID" --notes "Header-only C++ libraries for the Pyvora app. The app downloads them from its Languages screen."
+          fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+      - name: List them in packs.json (and keep pinned hashes)
+        run: |
+          python3 registry.py --registry packs.json --entry "$HOME/libs-out/cpplib-entries.json" --repo "$GITHUB_REPOSITORY" --tag "$TAG"
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add packs.json cxx_libs.json
+          git diff --cached --quiet || git commit -m "C++ libraries $TAG"
+          git push
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### C++ libraries"
+            if [ -f "$HOME/libs-out/.complete" ]; then echo "OK"; echo '```'; cat "$HOME/libs-out/cpplib-entries.json"; echo '```'; else echo "FAILED - see the log artifact"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: libs-log
+          path: /home/runner/libs-logs
