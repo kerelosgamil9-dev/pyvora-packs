@@ -36,8 +36,11 @@ jobs:
           python3 build_cxx_libs.py --work "$HOME/libs-work" --out "$HOME/libs-out" $ARGS 2>&1 | tee "$HOME/libs-logs/build.log"
       - name: Self test (compile every library with the host compiler)
         run: |
-          sudo apt-get install -y --no-install-recommends clang >/dev/null
-          python3 test_cxx_libs.py --packs "$HOME/libs-out"
+          set -o pipefail
+          mkdir -p "$HOME/libs-logs"
+          (sudo apt-get install -y --no-install-recommends clang >/dev/null) 2>&1 | tee "$HOME/libs-logs/test.log"
+          clang++ --version 2>&1 | tee -a "$HOME/libs-logs/test.log"
+          python3 test_cxx_libs.py --packs "$HOME/libs-out" 2>&1 | tee -a "$HOME/libs-logs/test.log"
       - name: Publish the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
