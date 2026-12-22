@@ -5,13 +5,13 @@
    "id": "cpp",
    "name": "C / C++",
    "desc": "Real clang compiler on your phone (C17, C++20), with libc++ and <bits/stdc++.h>.",
-   "version": "21.1.8-3-ea53100ca3ab",
+   "version": "21.1.8-3-0d674fa11dee",
    "format": 1,
    "abi": "arm64-v8a",
-   "size": 93116886,
-   "sha256": "be24feabc7aa7cada1dfa6a464c45c58a6199e554a194106757d05a47974f304",
+   "size": 93119122,
+   "sha256": "3f84e65ba244c3d65dd98dd5256925a575a15007eb7d55e01cb89b18244ab3e0",
    "install_mb": 292,
-   "url": "https://github.com/kerelosgamil9-dev/pyvora-packs/releases/download/cpp-ea53100ca3ab/cpp-arm64.zip"
+   "url": "https://github.com/kerelosgamil9-dev/pyvora-packs/releases/download/cpp-0d674fa11dee/cpp-arm64.zip"
   },
   {
    "id": "kotlin",
