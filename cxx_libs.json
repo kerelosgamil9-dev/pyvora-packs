@@ -205,7 +205,7 @@
    "name": "magic_enum",
    "title": "magic_enum",
    "version": "0.9.6",
-   "desc": "Static reflection for enums (name <-> value).",
+   "desc": "Static reflection for enums: #include <magic_enum/magic_enum.hpp>.",
    "url": "https://github.com/Neargye/magic_enum/archive/refs/tags/v0.9.6.tar.gz",
    "sha256": null,
    "strip": 1,
@@ -216,12 +216,11 @@
     ]
    ],
    "provides": [
-    "magic_enum.hpp",
     "magic_enum/"
    ],
    "defines": [],
    "license": "MIT",
-   "test": "#include <magic_enum.hpp>\nenum class E { A, B };\nint main(){ return magic_enum::enum_name(E::B) == \"B\" ? 0 : 1; }"
+   "test": "#include <magic_enum/magic_enum.hpp>\nenum class E { A, B };\nint main(){ return magic_enum::enum_name(E::B) == \"B\" ? 0 : 1; }"
   }
  ]
 }
