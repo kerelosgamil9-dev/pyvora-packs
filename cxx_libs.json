@@ -125,6 +125,10 @@
     [
      "include/meta",
      "meta"
+    ],
+    [
+     "include/std",
+     "std"
     ]
    ],
    "provides": [

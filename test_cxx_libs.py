@@ -34,7 +34,10 @@ def main():
             ok = r.returncode == 0
             print(("PASS " if ok else "FAIL ") + name)
             if not ok:
-                print((r.stderr or r.stdout)[-1500:])
+                text = (r.stderr or r.stdout)
+                lines = [l for l in text.splitlines() if "error" in l or "Error" in l]
+                print("  first errors:\n  " + "\n  ".join(l[:400] for l in lines[:12]))   # the FIRST errors matter, the end is only macro noise
+                print("  command: " + " ".join(cmd[:6]) + " ...")
                 bad.append(name)
     if bad:
         raise SystemExit("failed: " + ", ".join(bad))
