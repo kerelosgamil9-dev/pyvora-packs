@@ -14,6 +14,180 @@
    "url": "https://github.com/kerelosgamil9-dev/pyvora-packs/releases/download/cpp-0d674fa11dee/cpp-arm64.zip"
   },
   {
+   "id": "cpplib-cxxopts",
+   "kind": "cpplib",
+   "name": "cxxopts (C++)",
+   "desc": "Command line option parser. [MIT]",
+   "version": "3.2.0-ab1a8b839d65",
+   "format": 1,
+   "abi": "any",
+   "provides": [
+    "cxxopts.hpp"
+   ],
+   "requires": [
+    "cpp"
+   ],
+   "size": 14696,
+   "sha256": "994ee5be36f30a38d06dcbe73429ff83dfabece5a128f05334c494da43cefd11",
+   "install_mb": 1,
+   "url": "https://github.com/kerelosgamil9-dev/pyvora-packs/releases/download/cpplibs-ea71327d8c43/cpplib-cxxopts.zip"
+  },
+  {
+   "id": "cpplib-doctest",
+   "kind": "cpplib",
+   "name": "doctest (C++)",
+   "desc": "Fast unit-testing framework: #include <doctest/doctest.h>. [MIT]",
+   "version": "2.4.11-dfd1b647b3f8",
+   "format": 1,
+   "abi": "any",
+   "provides": [
+    "doctest/"
+   ],
+   "requires": [
+    "cpp"
+   ],
+   "size": 62018,
+   "sha256": "60587144aedb29f3a7913b8ddd807a518e8977ca0ce5daa4d046885614b1cdf8",
+   "install_mb": 1,
+   "url": "https://github.com/kerelosgamil9-dev/pyvora-packs/releases/download/cpplibs-ea71327d8c43/cpplib-doctest.zip"
+  },
+  {
+   "id": "cpplib-eigen",
+   "kind": "cpplib",
+   "name": "Eigen (C++)",
+   "desc": "Linear algebra: matrices, vectors, solvers. [MPL-2.0]",
+   "version": "3.4.0-e29168e5346e",
+   "format": 1,
+   "abi": "any",
+   "provides": [
+    "Eigen/",
+    "unsupported/Eigen/"
+   ],
+   "requires": [
+    "cpp"
+   ],
+   "size": 1884638,
+   "sha256": "85322fdebad5ed2799ab798b3175f9fdae4f71ddf6ee0b1677a0918b33331674",
+   "install_mb": 9,
+   "url": "https://github.com/kerelosgamil9-dev/pyvora-packs/releases/download/cpplibs-ea71327d8c43/cpplib-eigen.zip"
+  },
+  {
+   "id": "cpplib-fmt",
+   "kind": "cpplib",
+   "name": "{fmt} (C++)",
+   "desc": "Modern formatting: fmt::print(\"{} {}\", a, b). Header-only mode. [MIT]",
+   "version": "12.0.0-398c246c200e",
+   "format": 1,
+   "abi": "any",
+   "provides": [
+    "fmt/"
+   ],
+   "requires": [
+    "cpp"
+   ],
+   "size": 152154,
+   "sha256": "518c92f922ff4f59cb747fdb1afa6ec4eb4237dd835c2e6f1e23976453b1e6d9",
+   "install_mb": 1,
+   "url": "https://github.com/kerelosgamil9-dev/pyvora-packs/releases/download/cpplibs-ea71327d8c43/cpplib-fmt.zip"
+  },
+  {
+   "id": "cpplib-glm",
+   "kind": "cpplib",
+   "name": "GLM (C++)",
+   "desc": "Math for graphics: vec3, mat4, quaternions. [MIT]",
+   "version": "1.0.1-02a88e34c952",
+   "format": 1,
+   "abi": "any",
+   "provides": [
+    "glm/"
+   ],
+   "requires": [
+    "cpp"
+   ],
+   "size": 411601,
+   "sha256": "70c009c7da7205b72eef837ffbbb6e6f0ff244ba3f7fc0f10ec9cde7249a41ef",
+   "install_mb": 3,
+   "url": "https://github.com/kerelosgamil9-dev/pyvora-packs/releases/download/cpplibs-ea71327d8c43/cpplib-glm.zip"
+  },
+  {
+   "id": "cpplib-magic_enum",
+   "kind": "cpplib",
+   "name": "magic_enum (C++)",
+   "desc": "Static reflection for enums: #include <magic_enum/magic_enum.hpp>. [MIT]",
+   "version": "0.9.6-28a6d471c025",
+   "format": 1,
+   "abi": "any",
+   "provides": [
+    "magic_enum/"
+   ],
+   "requires": [
+    "cpp"
+   ],
+   "size": 36907,
+   "sha256": "b2421ce4788f41b707e0e7d6e8fa4a6129d8eb644f70bc29bde2ebdae98b4010",
+   "install_mb": 1,
+   "url": "https://github.com/kerelosgamil9-dev/pyvora-packs/releases/download/cpplibs-ea71327d8c43/cpplib-magic_enum.zip"
+  },
+  {
+   "id": "cpplib-nlohmann_json",
+   "kind": "cpplib",
+   "name": "JSON (nlohmann) (C++)",
+   "desc": "JSON for modern C++: #include <nlohmann/json.hpp>. [MIT]",
+   "version": "3.11.3-f0aa3542a904",
+   "format": 1,
+   "abi": "any",
+   "provides": [
+    "nlohmann/"
+   ],
+   "requires": [
+    "cpp"
+   ],
+   "size": 139950,
+   "sha256": "de77dc7adf48235437753908f3cfe5ffd44c17cf0d62b6418dcfeca3be7cb8a9",
+   "install_mb": 1,
+   "url": "https://github.com/kerelosgamil9-dev/pyvora-packs/releases/download/cpplibs-ea71327d8c43/cpplib-nlohmann_json.zip"
+  },
+  {
+   "id": "cpplib-range_v3",
+   "kind": "cpplib",
+   "name": "range-v3 (C++)",
+   "desc": "Ranges and views (the library C++20 <ranges> came from). [BSL-1.0]",
+   "version": "0.12.0-be470e3c4543",
+   "format": 1,
+   "abi": "any",
+   "provides": [
+    "range/",
+    "concepts/",
+    "meta/"
+   ],
+   "requires": [
+    "cpp"
+   ],
+   "size": 512800,
+   "sha256": "7d21cd42a4d74250adf3f15334fa075333348562071b368c1675f294818427c3",
+   "install_mb": 2,
+   "url": "https://github.com/kerelosgamil9-dev/pyvora-packs/releases/download/cpplibs-ea71327d8c43/cpplib-range_v3.zip"
+  },
+  {
+   "id": "cpplib-spdlog",
+   "kind": "cpplib",
+   "name": "spdlog (C++)",
+   "desc": "Fast logging (header-only, with its own fmt inside). [MIT]",
+   "version": "1.14.1-603c92873ae4",
+   "format": 1,
+   "abi": "any",
+   "provides": [
+    "spdlog/"
+   ],
+   "requires": [
+    "cpp"
+   ],
+   "size": 261892,
+   "sha256": "5d4a32910d92032edf6e6eccd0c5afb02f62f0ff44ed16739d479251b3797f76",
+   "install_mb": 1,
+   "url": "https://github.com/kerelosgamil9-dev/pyvora-packs/releases/download/cpplibs-ea71327d8c43/cpplib-spdlog.zip"
+  },
+  {
    "id": "kotlin",
    "name": "Kotlin",
    "desc": "Real Kotlin compiler (kotlinc 2.5.0) + OpenJDK on your phone. Coroutines included.",
